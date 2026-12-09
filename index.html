@@ -7,7 +7,7 @@
   <title>洞察报告 · BioRadar</title>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300..600&amp;display=swap">
   <link rel="stylesheet" href="design.css">
-  <link rel="stylesheet" href="daily.css?v=20261209-report-cover">
+  <link rel="stylesheet" href="daily.css?v=20261209-glass-logo">
   <script type="module" src="app.mjs?v=20261209-report-cover"></script>
 </head>
 <body>
@@ -15,16 +15,15 @@
 <!-- The wordmark is drawn as paths, so it needs no installed font. -->
     <path d="M0 55V3h18c10 0 16 5 16 13 0 7-5 12-13 13H0m21 0c10 0 17 5 17 13 0 8-7 13-17 13H0"/>
     <path d="M55 22v33"/>
-    <circle cx="55" cy="9" r="4.2" fill="#FFFF00" stroke="none"/>
+    <circle cx="55" cy="9" r="5.2" fill="#FFFF00" stroke="none"/>
     <g id="radar-o" stroke="none">
       <defs>
         <filter id="radar-o-glow" x="-40%" y="-40%" width="180%" height="180%">
           <feGaussianBlur stdDeviation="1.8"/>
         </filter>
       </defs>
-      <circle cx="88" cy="38.5" r="19.5" fill="#6789BE" fill-opacity=".22" stroke="#6789BE" stroke-width="4.6"/>
-      <circle cx="88" cy="38.5" r="19.5" fill="none" stroke="#FFF" stroke-width="4" opacity=".82" filter="url(#radar-o-glow)"/>
-      <circle cx="88" cy="38.5" r="19.5" fill="none" stroke="#FFF" stroke-width="2.1"/>
+      <path d="M67.45 38.5a20.55 20.55 0 1 0 41.1 0a20.55 20.55 0 1 0 -41.1 0Z M69.55 38.5a18.45 18.45 0 1 0 36.9 0a18.45 18.45 0 1 0 -36.9 0Z" fill="#FFF" fill-rule="evenodd" stroke="none" opacity=".72" filter="url(#radar-o-glow)"/>
+      <path d="M67.45 38.5a20.55 20.55 0 1 0 41.1 0a20.55 20.55 0 1 0 -41.1 0Z M69.55 38.5a18.45 18.45 0 1 0 36.9 0a18.45 18.45 0 1 0 -36.9 0Z" fill="#FFF" fill-rule="evenodd" stroke="none"/>
       <circle cx="88" cy="38.5" r="12.5" fill="none" stroke="#6789BE" stroke-opacity=".85" stroke-width="1.4"/>
       <circle cx="88" cy="38.5" r="6" fill="none" stroke="#6789BE" stroke-opacity=".75" stroke-width="1.15"/>
       <path d="M88 38.5 101 25" fill="none" style="stroke:var(--radar-static-needle,#EB4425)" stroke-width="2.7" stroke-linecap="round"/>
@@ -149,7 +148,7 @@
           </g>
           <g opacity="0">
             <circle cx="55" cy="9" r="11.5" fill="url(#login-signal-halo)"/>
-            <circle cx="55" cy="9" r="4.2" fill="#FFFF66"/>
+            <circle cx="55" cy="9" r="5.2" fill="#FFFF66"/>
             <animate attributeName="opacity" values="0;1;0;0" keyTimes="0;.025;.24;1" begin="0.924s" dur="2.7s" repeatCount="indefinite"/>
           </g>
         </g>

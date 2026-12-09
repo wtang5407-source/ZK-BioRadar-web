@@ -93,7 +93,7 @@ textarea.workbench-input { min-height: 110px; resize: vertical; }
 #page-app .report-glass {
   --report-glass-line: rgba(239, 246, 255, .24);
   color: #fff; border: 1px solid var(--report-glass-line);
-  background: linear-gradient(145deg, rgba(255, 255, 255, .09), transparent 68%), rgba(0, 0, 0, .78);
+  background: linear-gradient(145deg, rgba(255, 255, 255, .09), transparent 68%), rgba(0, 0, 0, .71);
   backdrop-filter: blur(14px) saturate(80%);
   box-shadow: 0 12px 28px rgba(26, 40, 61, .20), inset 0 1px 0 rgba(255, 255, 255, .10);
 }
@@ -104,7 +104,7 @@ textarea.workbench-input { min-height: 110px; resize: vertical; }
 .report-cover::before {
   content: ""; position: absolute; inset: 0; z-index: -1;
   background:
-    linear-gradient(105deg, rgba(8, 13, 22, .87), rgba(12, 20, 36, .46)),
+    linear-gradient(105deg, rgba(8, 13, 22, .75), rgba(12, 20, 36, .36)),
     url("./report-lab-blue.webp") center 61% / cover;
   pointer-events: none;
 }
