@@ -6,9 +6,9 @@
   <meta name="bioradar-mobile-api" content="/api/v1/mobile/">
   <title>洞察报告 · BioRadar</title>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300..600&amp;display=swap">
-  <link rel="stylesheet" href="design.css">
-  <link rel="stylesheet" href="daily.css?v=20261209-glass-logo">
-  <script type="module" src="app.mjs?v=20261209-report-cover"></script>
+  <link rel="stylesheet" href="design.css?v=20261211-situation">
+  <link rel="stylesheet" href="daily.css?v=20261211-pulse-ui">
+  <script type="module" src="app.mjs?v=20261211-pulse-ui"></script>
 </head>
 <body>
 <svg width="0" height="0" aria-hidden="true" style="position:absolute;overflow:hidden"><symbol id="bioradar-wordmark" viewBox="-5 -6 356 74"><g fill="none" stroke="currentColor" style="stroke-width:var(--wordmark-stroke,6.4)" stroke-linecap="round" stroke-linejoin="round">
@@ -170,8 +170,8 @@
           
         </div>
         <button class="btn btn--accent" id="loginBtn" type="submit">登 录</button>
+        <p class="login__note" id="loginStatus" role="status"></p>
       </form>
-      <p class="login__note" id="loginStatus" role="status"></p>
       <p class="login__back"><a href="#/home">← 返回官网主页</a></p>
     </div>
   </div>
@@ -215,15 +215,22 @@
         </header>
         <div id="report-modes" class="pilltab pilltab--slide report-modes" role="group" aria-label="报告周期"></div>
         <div class="report-layout">
-          <aside class="report-rail report-history" aria-labelledby="report-history-title">
-            <h2 id="report-history-title">往期</h2>
+          <details class="report-rail report-history" open>
+            <summary>往期报告</summary>
             <nav id="report-history" aria-label="往期报告"></nav>
-          </aside>
-          <div id="daily"></div>
-          <aside class="report-rail report-outline report-glass" aria-labelledby="report-outline-title">
-            <h2 id="report-outline-title">本期目录</h2>
-            <nav id="report-outline" aria-label="本期目录"></nav>
-          </aside>
+          </details>
+          <div class="report-reading">
+            <div class="report-progress report-glass" id="report-progress" hidden>
+              <div class="report-progress-heading">
+                <span>本期目录</span>
+                <span id="report-progress-value" aria-hidden="true">0%</span>
+              </div>
+              <div class="report-progress-track" role="progressbar" aria-label="正文阅读进度"
+                aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
+              <nav id="report-outline" aria-label="本期目录"></nav>
+            </div>
+            <div id="daily"></div>
+          </div>
         </div>
         </div>
         <div id="mobile-view" hidden></div>

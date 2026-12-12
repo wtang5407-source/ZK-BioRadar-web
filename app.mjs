@@ -1,5 +1,5 @@
 import { createDailyApi } from './daily-api.mjs';
-import { mountWorkbench } from './workbench.mjs?v=20261209-report-account';
+import { mountWorkbench } from './workbench.mjs?v=20261211-pulse-ui';
 import { cardEvidenceIds, collectIssues, organizeReport, periodBounds, reportPeriods, summarizeReport } from './report-periods.mjs';
 
 const params = new URLSearchParams(location.search);
@@ -12,6 +12,66 @@ const archive = document.querySelector('#archive');
 const reportModes = document.querySelector('#report-modes');
 const reportHistory = document.querySelector('#report-history');
 const reportOutline = document.querySelector('#report-outline');
+const reportProgress = document.querySelector('#report-progress');
+const progressValue = document.querySelector('#report-progress-value');
+const progressTrack = reportProgress.querySelector('[role="progressbar"]');
+const reportLayout = reportProgress.closest('.report-layout');
+const workbenchHeader = document.querySelector('#page-app .ctx');
+const compactHistory = window.matchMedia('(max-width: 800px)');
+function syncHistoryRail() { reportHistory.closest('details').open = !compactHistory.matches; }
+compactHistory.addEventListener('change', syncHistoryRail);
+syncHistoryRail();
+
+let progressFrame = 0;
+function setProgressStyle(element, property, value) {
+  if (element.style.getPropertyValue(property) !== value) element.style.setProperty(property, value);
+}
+function updateReadingProgress() {
+  progressFrame = 0;
+  if (reportProgress.hidden || !reportProgress.getClientRects().length) return;
+  const headerPosition = getComputedStyle(workbenchHeader).position;
+  const stickyTop = (headerPosition === 'sticky' || headerPosition === 'fixed' ? workbenchHeader.offsetHeight : 0) + 8;
+  const inset = stickyTop + reportProgress.offsetHeight + 14;
+  const viewport = document.documentElement.clientHeight;
+  const scrollTop = window.scrollY;
+  const body = daily.getBoundingClientRect();
+  const start = Math.max(0, body.top + scrollTop - inset);
+  const maxScroll = document.scrollingElement.scrollHeight - viewport;
+  const end = Math.max(0, Math.min(maxScroll, body.bottom + scrollTop - viewport));
+  const fraction = end > start ? Math.max(0, Math.min(1, (scrollTop - start) / (end - start)))
+    : Number(body.bottom <= viewport);
+  const percent = String(Math.floor(fraction * 100));
+  setProgressStyle(reportLayout, '--report-sticky-top', stickyTop + 'px');
+  setProgressStyle(reportLayout, '--report-heading-offset', inset + 'px');
+  setProgressStyle(reportProgress, '--report-progress-start', start + 'px');
+  setProgressStyle(reportProgress, '--report-progress-end', end + 'px');
+  setProgressStyle(reportProgress, '--report-progress', String(fraction));
+  reportProgress.toggleAttribute('data-scroll-range', end > start);
+  if (progressTrack.getAttribute('aria-valuenow') !== percent) {
+    progressTrack.setAttribute('aria-valuenow', percent);
+    progressValue.textContent = percent + '%';
+  }
+  const sections = [...daily.querySelectorAll('.report-field')];
+  const active = sections.findLast(section => section.getBoundingClientRect().top <= inset + 6)?.id;
+  for (const button of reportOutline.querySelectorAll('[aria-controls]')) {
+    if (button.getAttribute('aria-controls') === active) button.setAttribute('aria-current', 'location');
+    else button.removeAttribute('aria-current');
+  }
+}
+function scheduleReadingProgress() {
+  if (!progressFrame) progressFrame = requestAnimationFrame(updateReadingProgress);
+}
+const reportResize = new ResizeObserver(scheduleReadingProgress);
+for (const element of [reportProgress, daily, workbenchHeader, document.body]) reportResize.observe(element);
+window.addEventListener('resize', scheduleReadingProgress);
+window.addEventListener('scroll', scheduleReadingProgress, { passive: true });
+function clearReportOutline() {
+  reportOutline.replaceChildren();
+  reportProgress.hidden = true;
+  reportProgress.removeAttribute('data-scroll-range');
+  progressTrack.setAttribute('aria-valuenow', '0');
+  progressValue.textContent = '0%';
+}
 const historyExpansion = new Map();
 const modeLabels = new Map([['day', '日'], ['week', '周'], ['month', '月'], ['journal', '智库月报']]);
 const drawer = document.querySelector('#drawer');
@@ -139,9 +199,9 @@ function reportIntro(fields, issue, period) {
   stats.setAttribute('aria-label', '本期统计');
   const guide = node('section', 'report-guide', node('h3', '', '本期导读'));
   if (summary.highlights.length) {
-    const overview = node('p', '', '本期收录 ' + summary.total + ' 条资讯。重点关注');
+    const overview = node('p', '');
     summary.highlights.forEach((card, index) => {
-      overview.append(index ? '、' : ' ', button(card.title, 'report-card-title', () => openCard(card)));
+      overview.append(index ? '、' : '', button(card.title, 'report-card-title', () => openCard(card)));
     });
     overview.append('。');
     guide.append(overview);
@@ -186,16 +246,16 @@ function renderIssue(envelope, period) {
     for (const card of field.cards) {
       const open = () => openCard(card);
       const evidenceRefs = cardEvidenceIds(card);
-      const row = node('article', 'ditem report-card',
+      const row = node('article', 'ditem report-card workbench-story',
         node('div', 'report-card-top',
-          node('div', 'ditem__meta', ...badges(card),
-            node('span', 'tag tag--info', evidenceRefs.size ? evidenceRefs.size + ' 条证据引用' : '原件待补')),
+          node('h3', 'ditem__ttl', button(card.title, 'report-card-title', open)),
           bookmark(card, card.issueDate ?? issue.date)),
-        node('h3', 'ditem__ttl', button(card.title, 'report-card-title', open)),
         node('p', 'ditem__sum', card.summary),
-        node('div', 'report-card-footer', node('p', 'daily-source', sourceLine(card),
-          card.issueDate ? ' · 收录 ' + card.issueDate : ''),
-          button('证据卷宗 →', 'ditem__go', open)));
+        node('div', 'report-card-footer', node('div', 'feed__attribution',
+          node('p', 'daily-source', sourceLine(card), card.issueDate ? ' · 收录 ' + card.issueDate : ''),
+          node('div', 'feed__meta', ...badges(card),
+            node('span', 'tag tag--info', evidenceRefs.size ? evidenceRefs.size + ' 条证据引用' : '原件待补'))),
+          button('查看证据', 'ditem__go', open)));
       row.addEventListener('click', event => {
         if (!event.target.closest('button, a')) open();
       });
@@ -207,19 +267,22 @@ function renderIssue(envelope, period) {
       section.focus({ preventScroll: true });
       section.scrollIntoView({ block: 'start' });
     });
+    jump.setAttribute('aria-controls', id);
     jump.append(node('span', '', field.label), node('span', 'prov', String(field.cards.length)));
     return jump;
   }));
   if (uncategorized.length) page.append(node('p', 'prov', '另有 ' + uncategorized.length + ' 条待归入上述领域。'));
   if (demo) page.append(node('p', 'prov', '联调样例 · 来源于业务截图和移动端离线材料，期次与证据编号仅用于演示。'));
   daily.replaceChildren(page);
+  reportProgress.hidden = false;
+  scheduleReadingProgress();
 }
 
 async function selectIssue(date, force = false) {
   if (!date || !dates.includes(date) || (!force && selected === date)) return;
   selected = date;
   updateReportHistory();
-  reportOutline.replaceChildren();
+  clearReportOutline();
   const url = new URL(location.href);
   url.searchParams.set('date', date);
   history.replaceState(null, '', url);
@@ -411,7 +474,7 @@ function renderReportModes() {
 async function refreshReport() {
   renderReportModes();
   updateReportHistory();
-  reportOutline.replaceChildren();
+  clearReportOutline();
   archive.disabled = mode === 'journal' || !dates.length;
   if (mode === 'journal') { renderJournal(); return; }
   if (!dates.length) {
@@ -472,9 +535,10 @@ function openCard(card) {
         button('依据 ' + (index + 1), 'askcite', () => openEvidence(id, card))))))) : null;
   showDrawer('证据卷宗 · 洞察报告', node('div', 'feed__meta', ...badges(card)),
     node('h4', 'evidence-title', card.title), node('p', 'daily-source', sourceLine(card)),
-    card.summary && node('section', 'evidence-section', node('h4', '', '事件摘要'), node('p', '', card.summary)),
+    card.summary && node('p', 'evidence-lead', card.summary),
+    compare,
     card.reason && node('section', 'evidence-section', node('h4', '', '为什么值得看'), node('p', '', card.reason)),
-    facts, compare,
+    facts,
     card.context && node('section', 'evidence-section', node('h4', '', '解释与边界'), node('p', '', card.context)),
     detailList('证据缺口', card.gaps));
   if (card.currentEvidenceId) drawerFoot.append(button('原件入口 →', 'btn btn--accent', () => openEvidence(card.currentEvidenceId, card)));
@@ -518,6 +582,17 @@ drawer.addEventListener('close', () => {
   loadingEvidence?.abort();
 });
 document.querySelector('#drawerClose').addEventListener('click', () => drawer.close());
+let pressedBackdrop = false;
+function isDrawerBackdrop(event) {
+  if (event.target !== drawer) return false;
+  const { left, right, top, bottom } = drawer.getBoundingClientRect();
+  return event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom;
+}
+drawer.addEventListener('pointerdown', event => { pressedBackdrop = isDrawerBackdrop(event); });
+drawer.addEventListener('click', event => {
+  if (pressedBackdrop && isDrawerBackdrop(event)) drawer.close();
+  pressedBackdrop = false;
+});
 archive.addEventListener('click', () => {
   const groups = reportPeriods(dates, mode);
   const list = node('div', 'archive-list', ...groups.reverse().map(period =>

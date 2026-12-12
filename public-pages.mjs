@@ -80,7 +80,7 @@ export function mountPublicPages({ demo, gateway, node, onLogin }) {
   });
 
   return hash => {
-    const appRoute = /^#\/app(?:\/[a-z]+)?$/.test(hash);
+    const appRoute = /^#\/app(?:\/[a-z]+)?$/.test(hash) || /^#\/app\/pulse\/[^/?#]+$/.test(hash);
     const allowed = gateway.connected || demo;
     if (appRoute && !allowed) {
       next = hash;
