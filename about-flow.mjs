@@ -1,9 +1,21 @@
 const stages = [
   ['采集原件', '每条蓝线对应交底文件列出的一条来源或采集栏目。白色光点代表原件记录。'],
   ['关联对象', '以试验登记号为线索，将分散的记录关联到同一项试验。'],
-  ['识别变化', '对照两版登记，发现预计主要完成日期从 2025 年 12 月推迟至 2026 年 12 月。'],
-  ['整理成刊', '把已确认的变化写入情报卡。研究员可以打开版本对照和原件，核对变化与证据。']
+  ['识别变化', '以同一登记号对照两版原件，定位发生变化的字段。'],
+  ['整理成刊', '将字段差异与原件引用写入资讯卡。']
 ];
+const mechanismStages = [
+  ['采集原件', '收录一条研究声明及其附带的实验材料。'],
+  ['关联对象', '将声明、研究对象和实验材料关联到同一条线索。'],
+  ['评估机制证据', 'BioCheck 核对出处后，MechEvidence 判断材料能支持哪一部分声明，并记录证据缺口。'],
+  ['整理成刊', '将声明、支撑材料和证据缺口整理为一张带出处的情报卡。']
+];
+export const mechanismExample = {
+  title: '一条机制声明能被证据支持到什么程度？',
+  claim: '样例论文提出，候选药 A 的表型变化由通路 B 介导。',
+  support: '样例材料记录了表型变化与通路 B 的指标变化同时出现。',
+  gap: '材料未提供能区分通路 B 与其他解释的对照，因果关系仍待验证。'
+};
 
 const sources = [
   ['临床登记', '试验登记号、申办方、分期、招募状态和计划日期。登记更新可按编号关联前后版本。'],
@@ -25,15 +37,18 @@ const streamLabels = [
   ['PubMed', 'Europe PMC', 'bioRxiv', 'medRxiv', 'arXiv']
 ];
 const sourceStreams = streamLabels.map(labels => labels.length);
+const sourceBundleHeight = 28;
+const dataflowWidth = 1.1;
+const signalOrange = '#eb4425';
 const atlasLinks = [
-  [-.35, -.45, -1], [.41, -.36, -1], [.24, .47, -1], [-.36, .25, -1],
-  [-.72, -.31, 0], [-.52, -.72, 0], [.72, -.6, 1], [.78, -.12, 1],
-  [.53, .71, 2], [-.39, .69, 3], [-.76, .22, 3]
+  [-.35, -.45], [.41, -.36], [.24, .47], [-.36, .25],
+  [-.72, -.31], [-.52, -.72], [.72, -.6], [.78, -.12],
+  [.53, .71], [-.39, .69], [-.76, .22]
 ];
 const systems = [
   ['Fabric', '存原件与版本', 0], ['Atlas', '关联研究对象', 1],
-  ['BioCheck', '核对事实与出处', 2], ['MechEvidence', '评估机制证据', 2],
-  ['BioRadar', '识别变化与成刊', 3]
+  ['BioRadar', '识别变化与成刊', 3],
+  ['BioCheck', '核对事实与出处', 2], ['MechEvidence', '评估机制证据', 2]
 ];
 const radarData = Array.from({ length: 23 }, (_, index) => ({
   distance: .16 + (index * 31 % 76) / 100,
@@ -53,12 +68,19 @@ export function createAboutFlow({ node, button, signal, onReport }) {
     pointer = event.target === canvas ? [event.clientX - rect.left, event.clientY - rect.top] : undefined;
     draw();
   });
-  stage.addEventListener('pointerleave', () => { pointer = undefined; tooltip.hidden = true; });
+  stage.addEventListener('pointerleave', () => { pointer = undefined; draw(); });
   const note = node('p', 'evidence-flow-note');
   const noteText = node('span');
   const noteTitle = node('strong');
   note.append(noteTitle, noteText);
+  const sourceGroups = sources.map(([title], index) => node('details', '',
+      node('summary', '', title + ' · ' + streamLabels[index].length + ' 条'),
+      node('ul', '', ...streamLabels[index].map(label => node('li', '', label)))));
+  const sourceDirectory = node('details', 'evidence-source-list',
+    node('summary', '', '查看信息源'), ...sourceGroups);
+  const staticSteps = node('ol', 'evidence-flow-static');
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const compact = window.matchMedia('(max-width: 640px)');
   let playing = !reduced.matches;
   let tracing = false;
   let showEvidence = false;
@@ -72,25 +94,29 @@ export function createAboutFlow({ node, button, signal, onReport }) {
   let visible = false;
   let width = 0;
   let height = 0;
+  let mechanism = false;
+  let caseReady = false;
 
   const systemsMap = node('div', 'evidence-flow-systems', ...systems.map(([name, role]) =>
-    node('div', '', node('strong', '', name), node('span', '', role))));
+    node('div', '', node('strong', '', role), node('span', '', name), node('small', 'about-system-status'))));
   const inputs = sources.map(([title], value) => {
     const source = button(title, 'evidence-flow-input', () => {
       selectedSource = value; exploring = true; tracing = showEvidence = complete = false; index = 0; elapsed = 0;
+      sourceDirectory.open = true;
+      sourceGroups.forEach((group, index) => { group.open = index === value; });
       reflect(); syncPlayback(); draw();
     });
     source.style.top = (sourceLevels[value] * 100) + '%';
     return source;
   });
-  const object = node('div', 'evidence-flow-object');
-  object.append(node('span', 'evidence-flow-orbit'), node('strong', '', '试验资料'), node('small', '', 'NCT07028268'));
-  const atlasLabel = node('span', 'evidence-flow-atlas-label', '同一试验');
-  const change = node('div', 'evidence-flow-change', '发现变更');
+  const atlasLabel = node('span', 'evidence-flow-atlas-label', '同一试验 · NCT07028268');
+  const changeTitle = node('strong', '', '发现变更');
+  const changeSummary = node('span', '', '预计完成 2025-12 → 2026-12');
+  const change = node('div', 'evidence-flow-change', changeTitle, changeSummary);
   change.hidden = true;
   const output = button('', 'evidence-flow-result', () => {
     if (!complete) return;
-    if (showEvidence) { onReport(); return; }
+    if (showEvidence || mechanism) { onReport(mechanism ? 'mechanism' : undefined); return; }
     showEvidence = true; tracing = !reduced.matches; elapsed = 0;
     reflect(); draw(); syncPlayback();
   });
@@ -98,7 +124,49 @@ export function createAboutFlow({ node, button, signal, onReport }) {
   const cardIcon = node('span', 'evidence-flow-card-icon', node('i'), node('i'), node('i'));
   cardIcon.setAttribute('aria-hidden', 'true');
   output.append(cardIcon);
-  stage.append(...inputs, object, atlasLabel, change, output, tooltip);
+  stage.append(...inputs, atlasLabel, change, output, tooltip);
+  const reportTitle = node('h2');
+  const reportSummary = node('p');
+  const reportActions = node('div', 'about-case-actions');
+  const reportPreview = node('article', 'about-case-report', reportTitle, reportSummary, reportActions);
+  const caseButtons = ['临床登记变更', '机制证据评估'].map((label, value) =>
+    button(label, '', () => {
+      if (mechanism === Boolean(value)) return;
+      mechanism = Boolean(value);
+      index = elapsed = 0;
+      exploring = showEvidence = tracing = complete = caseReady = false;
+      sourceDirectory.open = false;
+      updateCase(); reflect(); draw(); syncPlayback();
+    }));
+  const caseSelector = node('div', 'pilltab pilltab--slide about-case-selector', ...caseButtons);
+  caseSelector.setAttribute('role', 'group');
+  caseSelector.setAttribute('aria-label', '演示案例');
+
+  function updateCase() {
+    caseButtons.forEach((control, value) => control.setAttribute('aria-pressed', String(Boolean(value) === mechanism)));
+    atlasLabel.textContent = mechanism ? '同一机制声明 · 演示样例' : '同一试验 · NCT07028268';
+    changeTitle.textContent = mechanism ? '评估机制证据' : '发现变更';
+    changeSummary.textContent = mechanism ? '有相关性线索 · 因果待验证' : '预计完成 2025-12 → 2026-12';
+    staticSteps.replaceChildren(...(mechanism ? mechanismStages : stages).map(([title, description]) =>
+      node('li', '', node('strong', '', title), node('p', '', description))));
+    caseReady ||= reduced.matches || compact.matches;
+    renderPreview();
+  }
+
+  function renderPreview() {
+    reportTitle.textContent = mechanism ? mechanismExample.title : 'NCT07028268 预计完成日期推迟';
+    reportSummary.textContent = caseReady ? (mechanism ? mechanismExample.gap :
+      '主要完成日期由 2025 年 12 月调整至 2026 年 12 月。登记未说明推迟原因。') :
+      '雷达命中后，情报卡将在这里展示结论和证据入口。';
+    reportActions.replaceChildren(...(mechanism ? [
+      button('查看声明与证据缺口', 'btn btn--accent', () => onReport('mechanism'))
+    ] : [
+      button('发生了什么', 'btn btn--accent', () => onReport()),
+      button('上一版原件摘录', 'btn', () => onReport('trial-07028268-prior')),
+      button('当前版原件摘录', 'btn', () => onReport('trial-07028268-current'))
+    ]));
+    reportActions.hidden = !caseReady;
+  }
   const details = node('div', 'evidence-flow-details');
   const references = [
     ['上一版', '2025 年 12 月'],
@@ -111,10 +179,7 @@ export function createAboutFlow({ node, button, signal, onReport }) {
     stage.dataset.evidence = String(showEvidence);
     stage.dataset.complete = String(complete);
     inputs.forEach((input, value) => input.setAttribute('aria-pressed', String(exploring && value === selectedSource)));
-    [...systemsMap.children].forEach((item, value) => {
-      item.dataset.active = String(!exploring && index === systems[value][2]);
-    });
-    [noteTitle.textContent, noteText.textContent] = exploring ? sources[selectedSource] : stages[index];
+    [noteTitle.textContent, noteText.textContent] = exploring ? sources[selectedSource] : (mechanism ? mechanismStages : stages)[index];
     if (exploring) noteText.textContent += ' 图中展示 ' + sourceStreams[selectedSource] + ' 条采集通道。';
     if (showEvidence) {
       noteTitle.textContent = '证据回溯';
@@ -122,7 +187,8 @@ export function createAboutFlow({ node, button, signal, onReport }) {
     }
     output.title = showEvidence ? '打开证据卷宗' : complete ? '回溯证据' : '查看成卡';
     output.setAttribute('aria-label', output.title);
-    details.replaceChildren(...(index === 2 || showEvidence ?
+    output.setAttribute('aria-disabled', String(!complete));
+    details.replaceChildren(...(showEvidence ?
       references.map(([label, value]) => node('div', '', node('span', '', label), node('strong', '', value))) :
       exploring ? [node('div', '', node('span', '', 'Fabric'), node('strong', '', '保存原件与版本')),
         node('div', '', node('span', '', 'Atlas'), node('strong', '', '识别对象与关联记录'))] :
@@ -142,19 +208,31 @@ export function createAboutFlow({ node, button, signal, onReport }) {
     const joining = index === 1 && !exploring;
     const joinTime = playing && !reduced.matches ? elapsed : 2800;
     const reveal = joining ? Math.max(0, Math.min(1, (joinTime - 950) / 600)) : 1;
-    const radius = Math.min(height * .50, width * .235) * reveal;
+    const radius = Math.min(height * .50, width * .235);
     const tilt = .59;
     const scanning = index === 2 && !exploring && !showEvidence;
     const moving = scanning && playing && !reduced.matches;
     const wave = scanning ? (moving ? elapsed / 1930 : .80) : -1;
     const hit = scanning && radarData.some(point => point.selected && wave >= point.distance);
+    systems.forEach(([name, , step], value) => {
+      const unused = name === 'MechEvidence' && !mechanism;
+      const active = !unused && !exploring && (name === 'BioRadar' ? index === 3 || scanning || joining && reveal > 0 :
+        name === 'MechEvidence' ? hit && wave >= .57 : step === 2 ? hit && (!mechanism || wave < .57) : index === step);
+      const item = systemsMap.children[value];
+      const finished = name === 'BioCheck' && mechanism && scanning && wave >= .57 ||
+        index > Math.min(step, 2) && name !== 'BioRadar';
+      const status = unused ? '本案例未使用' : active ? '进行中' : finished ? '已完成' : '待执行';
+      if (item.dataset.active !== String(active)) item.dataset.active = String(active);
+      const label = item.lastElementChild;
+      if (label.textContent !== status) label.textContent = status;
+    });
     stage.dataset.hit = String(hit);
     change.hidden = !hit;
-    stage.dataset.atlasPoint = String(!exploring && !showEvidence && (index > 1 || joining && joinTime >= 950));
     stage.dataset.atlasLabel = String(joining && joinTime >= 2260);
     const arrivals = [3, 10, 17].map(n => n * 24 + 1700);
-    stage.dataset.arrival = String(index === 3 && !showEvidence &&
-      arrivals.some(time => elapsed >= time && elapsed <= time + 300));
+    const arrived = index === 3 && !showEvidence && elapsed >= arrivals[0];
+    stage.dataset.arrival = String(arrived && arrivals.some(time => elapsed <= time + 300 && elapsed >= time));
+    if (arrived && !caseReady) { caseReady = true; renderPreview(); }
 
     function dot(x, y, color, size, glow) {
       ctx.fillStyle = ctx.shadowColor = color;
@@ -169,13 +247,18 @@ export function createAboutFlow({ node, button, signal, onReport }) {
         u * u * (1 + 2 * t) * startY + t * t * (3 - 2 * t) * endY];
     }
 
-    let nearest;
-    function trace(startX, startY, endX, endY, color, lit, offset = 0, label) {
+    function strokeFlow([startX, startY, endX, endY], color) {
       const mid = (startX + endX) / 2;
-      ctx.strokeStyle = color; ctx.lineWidth = lit ? 1.1 : .8;
+      ctx.strokeStyle = color; ctx.lineWidth = dataflowWidth;
       ctx.beginPath(); ctx.moveTo(startX, startY);
       ctx.bezierCurveTo(mid, startY, mid, endY, endX, endY);
       ctx.stroke();
+    }
+
+    let nearest;
+    function trace(path, color, lit, offset = 0, label) {
+      const [startX, startY, endX, endY] = path;
+      strokeFlow(path, color);
       if (pointer && label && pointer[0] >= startX && pointer[0] < endX - 12) {
         let lower = 0, upper = 1;
         for (let step = 0; step < 12; step++) {
@@ -184,7 +267,7 @@ export function createAboutFlow({ node, button, signal, onReport }) {
           else upper = middle;
         }
         const distance = Math.abs(curve(startX, startY, endX, endY, (lower + upper) / 2)[1] - pointer[1]);
-        if (distance < (nearest?.distance ?? 5)) nearest = { label, distance };
+        if (distance < (nearest?.distance ?? 5)) nearest = { path, label, distance };
       }
       if (!lit) return;
       const progress = reduced.matches ? .65 : (elapsed / 1800 + offset) % 1;
@@ -194,23 +277,28 @@ export function createAboutFlow({ node, button, signal, onReport }) {
     }
 
     sourceLevels.forEach((level, source) => {
-      const lit = showEvidence ? source === 0 : exploring ? source === selectedSource : index === 0 || joining && joinTime < 950;
+      const lit = showEvidence ? source === 0 : exploring ? source === selectedSource :
+        (!mechanism || source === 3) && (index === 0 || joining && joinTime < 950);
       for (let lane = 0; lane < sourceStreams[source]; lane++) {
-        const offset = (lane / (sourceStreams[source] - 1) - .5) * Math.min(62, height * .17);
-        trace(width * .13, height * level + offset, atlasX, atlasY + offset * .08,
+        const offset = (lane / (sourceStreams[source] - 1) - .5) * sourceBundleHeight;
+        trace([width * .11, height * level + offset, atlasX, atlasY],
           lit ? 'rgba(103,137,190,.86)' : 'rgba(103,137,190,.24)', lit, source / 5 + lane / 7, streamLabels[source][lane]);
       }
     });
     const reportX = width * .88;
     const reportY = height * .5;
-    trace(radX, radY, reportX, reportY, showEvidence ? '#eb4425' : 'rgba(103,137,190,.62)', showEvidence);
+    trace([radX, radY, reportX, reportY], showEvidence ? signalOrange : 'rgba(103,137,190,.62)',
+      showEvidence, 0, '汇聚数据流 · 流向资讯卡');
     tooltip.hidden = !nearest;
     if (nearest) {
       tooltip.textContent = nearest.label;
       tooltip.style.left = Math.min(pointer[0] + 10, width * .67) + 'px';
       tooltip.style.top = Math.max(pointer[1] - 34, 0) + 'px';
     }
-    if (index === 0 || exploring || reveal === 0) return;
+    if (index === 0 || exploring || reveal === 0) {
+      if (nearest) strokeFlow(nearest.path, signalOrange);
+      return;
+    }
 
     function project(x, y) {
       const gap = Math.hypot(x, y) - wave;
@@ -229,8 +317,11 @@ export function createAboutFlow({ node, button, signal, onReport }) {
           if (previous) {
             const distance = Math.hypot(fixed, along - end / 24);
             const fade = Math.max(0, Math.min(1, (1 - distance) / .43));
-            ctx.strokeStyle = 'rgba(103,137,190,' + (.72 * fade * fade) + ')';
-            ctx.beginPath(); ctx.moveTo(...previous); ctx.lineTo(...point); ctx.stroke();
+            const visibility = Math.max(0, Math.min(1, (reveal * 1.15 - distance) / .15));
+            if (visibility > 0) {
+              ctx.strokeStyle = 'rgba(103,137,190,' + (.72 * fade * fade * visibility) + ')';
+              ctx.beginPath(); ctx.moveTo(...previous); ctx.lineTo(...point); ctx.stroke();
+            }
           }
           previous = point;
         }
@@ -243,8 +334,8 @@ export function createAboutFlow({ node, button, signal, onReport }) {
       ctx.globalAlpha = playing && !reduced.matches ? fade : 1;
       const points = atlasLinks.map(([x, y]) => project(x * (1.55 - .55 * growth), y * (1.55 - .55 * growth)));
       ctx.strokeStyle = 'rgba(103,137,190,.84)'; ctx.lineWidth = 1.15;
-      if (growth >= 1) for (const [i, [, , parent]] of atlasLinks.entries()) {
-        ctx.beginPath(); ctx.moveTo(...points[i]); ctx.lineTo(...(points[parent] || [atlasX, atlasY])); ctx.stroke();
+      if (growth >= 1) for (const point of points) {
+        ctx.beginPath(); ctx.moveTo(...point); ctx.lineTo(atlasX, atlasY); ctx.stroke();
       }
       if (growth > 0) for (const point of points) dot(...point, '#ffffff', 2.4, 7);
       if (growth >= 1) dot(atlasX, atlasY, '#eb4425', 5, 15);
@@ -265,6 +356,7 @@ export function createAboutFlow({ node, button, signal, onReport }) {
       ctx.restore();
     }
 
+    if (nearest) strokeFlow(nearest.path, signalOrange);
     if (index >= 2) for (const [n, point] of radarData.entries()) {
       if (index === 3 && !point.selected) continue;
       const [x, y] = project(Math.cos(point.direction) * point.distance, Math.sin(point.direction) * point.distance);
@@ -327,15 +419,19 @@ export function createAboutFlow({ node, button, signal, onReport }) {
   resize.observe(stage); intersection.observe(stage);
   document.addEventListener('visibilitychange', syncPlayback, { signal });
   reduced.addEventListener('change', () => {
+    if (reduced.matches && !caseReady) { caseReady = true; renderPreview(); }
     playing = !reduced.matches;
     if (!playing) tracing = false;
     reflect(); syncPlayback(); draw();
   }, { signal });
+  compact.addEventListener('change', () => {
+    if (compact.matches && !caseReady) { caseReady = true; renderPreview(); }
+  }, { signal });
   signal.addEventListener('abort', () => { resize.disconnect(); intersection.disconnect(); syncPlayback(); }, { once: true });
+  updateCase();
   reflect();
 
   return node('section', 'about-workflow-section',
     node('div', 'about-flow', node('h1', '', '发现重要变化，把依据交给研究员'),
-      node('p', 'evidence-flow-example', 'BioRadar 全景图 · 点击信源探索数据底座，观看一张资讯卡如何生成。'),
-      stage, systemsMap, note, details));
+      caseSelector, reportPreview, systemsMap, stage, note, details, staticSteps, sourceDirectory));
 }

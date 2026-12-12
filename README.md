@@ -18,11 +18,32 @@ python -m http.server 8080 --bind 127.0.0.1 --directory bioradar-web
 
 ### 移动网关
 
-移动端接口以 `LazyLazyFolivora/BioRadar-APP` 的 `156027c381165ecf52f100214a6f073a9fe4db12` 为当前基线。网页工作台沿用交互图纸 S 的配色、侧栏、卡片和证据抽屉，从「连接移动网关」使用已有账号登录。
+移动端接口以 `LazyLazyFolivora/BioRadar-APP` 的 `e29ab4e` 为当前基线。网页工作台沿用交互图纸 S 的配色、侧栏、卡片和证据抽屉，从「连接移动网关」使用已有账号登录。
 
-默认从网页同源的 `/api/v1/mobile/` 访问移动后端。部署时可通过反向代理保留该路径，或在 `index.html` 的 `bioradar-mobile-api` 中设置 HTTPS 网关根地址并配置允许网页源的 CORS。网关 Bearer 会话保存在页面内存中，刷新后需重新连接。应用的资讯和专题卡片可在当前浏览器收藏，收藏暂未跨端同步。
+默认从网页同源的 `/api/v1/mobile/` 访问移动后端。部署时可通过反向代理保留该路径，或在 `index.html` 的 `bioradar-mobile-api` 中设置 HTTPS 网关根地址并配置允许网页源的 CORS。正式登录的 Bearer 会话保存在当前标签页，刷新后可继续使用，断开连接或令牌到期后需要重新登录。应用的资讯和专题卡片可在当前浏览器收藏，收藏暂未跨端同步。
 
-资讯流、我的资讯、文章及专题简报、订阅、生成任务、站内通知、原件溯源、反馈和专题简报导出使用移动网关。问雷达、关键日历、态势总览和按名称查对象使用移动端离线样例，仅在 `?demo=1` 中启用。样例目录与正式 API 的内容状态相互独立。部署连通性可先检查相同域名下的网关路径，再验证已有账号的资讯、专题和原件读取。
+本地联调运行 `python bioradar-web/serve.py --gateway http://127.0.0.1:18765`，然后打开 `http://127.0.0.1:8081/#/login`。本地服务转发同源移动 API 请求。对接远程网关时，将 `--gateway` 改为网关的 HTTPS 源地址。启动代理后仍需使用该网关认可的账号登录。
+
+如果指定的测试环境只提供远程 HTTP，可在本地联调时显式添加 `--allow-insecure-gateway`。此选项不会加密本地代理到网关的请求。
+
+资讯流、我的资讯、文章及专题简报、订阅、生成任务、站内通知、原件溯源、反馈和专题简报导出使用移动网关。问雷达、关键日历和按名称查对象使用移动端离线样例，仅在 `?demo=1` 中启用。样例目录与正式 API 的内容状态相互独立。部署连通性可先检查相同域名下的网关路径，再验证已有账号的资讯、专题和原件读取。
+
+### 态势总览
+
+「态势总览」读取移动端已实现的 `GET /api/v1/mobile/radar/dashboard`，使用 Envelope 的 `data`、`schema_version=1` 与四个固定主题 ID `cn1`、`cn2`、`fda`、`combo`。正式工作台进入页面或点击「刷新数据」后重新验证 HTTP 缓存，并显示 `snapshot_date`。该读取请求不携带账户令牌。演示模式和旧网关返回 404 时会明确显示本地快照。其他接口错误可重试，页面保留真实错误状态。
+
+管理员可沿用 App 后台的「态势看板」校验和发布流程。四组数据随同一次发布更新，数据更新不需要重新部署网页。Excel 供更新固定表和生成发布配置使用，后台目前通过 JSON 发布。请参考移动端的 [态势看板与 Excel 数据维护](https://github.com/LazyLazyFolivora/BioRadar-APP/blob/68020e51b12e7ac1286ddc8aa693e8d06e0038f4/docs/态势看板与Excel数据维护.md)。
+
+绘图工作簿位于项目 `Data-viewer/outputs/态势数据`。工作表各区块使用固定的 Excel 表名。导入时以表名和列头定位，不依赖单元格位置。
+
+| 工作表 | 对应发布数据 |
+| --- | --- |
+| 1 类新药 | `Cn1_Annual / Regions / Disease / Mechanism / Overseas` 分别对应 `cn1` 的 `annual / regions / disease / mechanism / overseas`。疾病和机制列为计数，由显示端按期算占比。用 `Cn1_Records` 的药品 ID 建立下钻。 |
+| 2 类药品 | `Cn2_01` 至 `Cn2_09` 对应 `cn2` 的同名数字图表 ID。07、08、09 表内比例用小数保存。按现有发布契约，09 的 `series.values` 转成百分点。审批分母见 `Cn2_ApprovalBase`。药品、受理号、年份、地区及下钻以药品 ID 关联。 |
+| FDA CDER | `Fda_00` 至 `Fda_09` 对应 `fda` 的图表 ID `0` 至 `9`，占比字段已用百分点表示。发布时同步维护图表序列和明细表。现有逐药名单另行维护。 |
+| 复方药物 | `Combo_Disease / Region` 对应 `disease / region`，`Combo_Nodes / Edges` 对应 `network`。通过 `Combo_NodeDrill / EdgeDrill` 与 `Combo_Records` 的药品 ID 关联。 |
+
+2 类药品的网页底表含中药，统计为 176 个跨年去重药品、2025 年 71 个。App 当前发布配置为 173 个、2025 年 69 个。联调时以所连接网关的发布值为准，整组更新前需确认中药纳入范围。FDA 汇总 238 款与现有 237 条逐药明细有独立口径。
 
 ### 洞察报告
 
